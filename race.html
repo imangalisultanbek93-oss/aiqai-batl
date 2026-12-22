@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="kk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>АЙҚАЙ БАТЛ — Жарыс экраны</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="race-screen-body">
+  <main class="race-screen-wrap">
+    <header class="race-screen-head">
+      <div class="brand">🏁 АЙҚАЙ <span>БАТЛ</span></div>
+      <div class="race-screen-timer" id="raceTimer">01:00</div>
+      <button id="fsBtn" class="fs-btn" type="button">⛶ Толық экран</button>
+    </header>
+    <div id="raceLanes" class="race-lanes"></div>
+    <div class="race-foot"><span>СТАРТ 🟢</span><span>МӘРЕ 🏁</span></div>
+  </main>
+
+  <div id="winnerModal" class="modal hidden">
+    <div class="modal-card">
+      <div class="confetti">🎉 🥳 🎊</div>
+      <div class="eyebrow">ҮЗДІК 3 ЖЕҢІМПАЗ</div>
+      <div class="winner-cup">🏆</div>
+      <h2 id="winnerName">ЖЕҢІМПАЗ</h2>
+      <div id="winnerScore" class="winner-score"></div>
+      <div id="podiumList" style="display:grid;gap:10px;margin:16px 0 6px;text-align:left;"></div>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const $ = id => document.getElementById(id);
+    const carEmojis = ["🏎️", "🚙", "🚕", "🚗", "🚓", "🚘"];
+    const laneOrder = new Map();
+    const TOP_LANES = 10, ROTATING_LANES = 10, MAX_LANES = TOP_LANES + ROTATING_LANES;
+    let players = [], pageOffset = 0, renderTimer = null, timerInterval = null, endsAt = 0;
+
+    const params = new URLSearchParams(location.search);
+    const roomCode = (params.get("room") || "").trim();
+    const socket = io({ transports: ["websocket", "polling"] });
+
+    if (roomCode) {
+      socket.emit("joinRaceScreen", { roomCode });
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+
+    function formatTimer(sec) {
+      const s = Math.max(0, Math.floor(Number(sec) || 0));
+      return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+    }
+
+    function startClock(targetEndsAt) {
+      clearInterval(timerInterval);
+      endsAt = Number(targetEndsAt) || 0;
+      const tick = () => {
+        const left = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
+        $("raceTimer").textContent = formatTimer(left);
+        if (left <= 0) clearInterval(timerInterval);
+      };
+      tick();
+      timerInterval = setInterval(tick, 250);
+    }
+
+    function getLaneKey(p) {
+      return p.token || p.id;
+    }
+
+    function getLaneIndex(key) {
+      if (!laneOrder.has(key)) laneOrder.set(key, laneOrder.size);
+      return laneOrder.get(key);
+    }
+
+    function visiblePlayers(list) {
+      if (list.length <= MAX_LANES) return list;
+      const top = list.slice(0, TOP_LANES);
+      const topKeys = new Set(top.map(getLaneKey));
+      const rest = list.filter(p => !topKeys.has(getLaneKey(p)));
+      if (!rest.length) return top;
+      const out = [...top];
+      const start = pageOffset % rest.length;
+      for (let i = 0; i < ROTATING_LANES && i < rest.length; i++) {
+        out.push(rest[(start + i) % rest.length]);
+      }
+      return out;
+    }
+
+    function render() {
+      const list = visiblePlayers(players);
+      const box = $("raceLanes");
+      if (!box) return;
+      const keep = new Set(list.map(getLaneKey));
+      [...box.children].forEach(el => { if (!keep.has(el.dataset.playerKey)) el.remove(); });
+
+      list.forEach((p, idx) => {
+        const key = getLaneKey(p);
+        const rankNum = players.findIndex(item => getLaneKey(item) === key) + 1;
+        const progress = Math.max(0, Math.min(100, Number(p.progress) || 0));
+        const laneIdx = getLaneIndex(key);
+        const isTop = idx < TOP_LANES;
+        let el = box.querySelector(`[data-player-key="${CSS.escape(key)}"]`);
+        if (!el) {
+          el = document.createElement("div");
+          el.dataset.playerKey = key;
+          el.innerHTML = `
+            <div class="lane-name"><b class="js-name"></b><span class="js-voice"></span></div>
+            <div class="track">
+              <div class="track-curb"></div>
+              <div class="track-line"></div>
+              <div class="race-car js-car">${carEmojis[laneIdx % carEmojis.length]}</div>
+            </div>
+            <div class="lane-progress"><span class="js-speed"></span><b class="js-pct"></b></div>`;
+          box.appendChild(el);
+        }
+        el.className = isTop ? "race-lane top-lane" : "race-lane rot-lane";
+        el.querySelector(".js-name").textContent = `#${rankNum > 0 ? rankNum : idx + 1} ${p.name}`;
+        el.querySelector(".js-voice").textContent = `${p.level}% ДАУЫС`;
+        el.querySelector(".js-speed").textContent = `ЖЫЛДАМДЫҚ: ${p.level}%`;
+        el.querySelector(".js-pct").textContent = `${Math.round(progress)}%`;
+        el.querySelector(".js-car").style.left = `calc(${progress}% * 0.86)`;
+      });
+    }
+
+    function renderPodium(results = [], winner = null) {
+      const list = Array.isArray(results) && results.length ? results.slice(0, 3) : (winner ? [winner] : []);
+      const medals = ["🥇", "🥈", "🥉"];
+      const labels = ["1-ОРЫН", "2-ОРЫН", "3-ОРЫН"];
+      if (!list.length) {
+        $("winnerName").textContent = "ҚАТЫСУШЫ ЖОҚ";
+        $("winnerScore").textContent = "";
+        $("podiumList").innerHTML = "";
+        return;
+      }
+      $("winnerName").textContent = list[0].name;
+      $("winnerScore").textContent = `🥇 Мәре: ${Math.round(list[0].progress || 0)}% • Орташа: ${list[0].score || 0}%`;
+      $("podiumList").innerHTML = list.map((p, i) => `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-radius:14px;background:${i === 0 ? "rgba(255,214,107,.16)" : "rgba(255,255,255,.07)"};border:1px solid ${i === 0 ? "rgba(255,214,107,.65)" : "rgba(255,255,255,.16)"}">
+          <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+            <span style="font-size:24px;">${medals[i] || "🏅"}</span>
+            <div style="min-width:0;">
+              <div style="font-size:11px;font-weight:900;color:#ffd66b;">${labels[i] || `${i + 1}-ОРЫН`}</div>
+              <div style="font-size:16px;font-weight:900;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(p.name)}</div>
+            </div>
+          </div>
+          <div style="font-size:12px;font-weight:800;color:#50e5df;white-space:nowrap;">${Math.round(p.progress || 0)}% · ${p.score || 0}%</div>
+        </div>
+      `).join("");
+    }
+
+    function scheduleRender() {
+      if (renderTimer) return;
+      renderTimer = setTimeout(() => { renderTimer = null; render(); }, 120);
+    }
+
+    setInterval(() => {
+      if (players.length > MAX_LANES) { pageOffset += ROTATING_LANES; scheduleRender(); }
+    }, 2800);
+
+    socket.on("players", list => { players = Array.isArray(list) ? list : []; scheduleRender(); });
+    socket.on("gameStarted", data => {
+      if (Array.isArray(data?.players)) players = data.players;
+      $("winnerModal").classList.add("hidden");
+      const target = data?.endsAt || (data?.startedAt ? Number(data.startedAt) + 60000 : Date.now() + 60000);
+      startClock(target);
+      scheduleRender();
+    });
+    socket.on("gameEnded", ({ winner, results } = {}) => {
+      clearInterval(timerInterval);
+      $("raceTimer").textContent = "00:00";
+      renderPodium(results, winner);
+      $("winnerModal").classList.remove("hidden");
+    });
+
+    $("fsBtn").addEventListener("click", () => {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+      else document.exitFullscreen?.().catch(() => {});
+    });
+  </script>
+</body>
+</html>

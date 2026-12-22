@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="kk">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#170b2c">
+<title>АЙҚАЙ БАТЛ — жүргізуші экраны</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="host-body">
+<div class="glow g1"></div><div class="glow g2"></div>
+<main class="host-wrap">
+  <header class="top"><div class="brand">🎤 АЙҚАЙ <span>БАТЛ</span></div><div class="live-pill"><i></i> LIVE ОЙЫН</div></header>
+  <section class="hero"><div class="eyebrow">ТОЙДЫҢ ЕҢ ДАУЫСТЫ ҚОНАҒЫН АНЫҚТАЙМЫЗ</div><h1>КІМНІҢ ДАУЫСЫ<br><em>ҚАТТЫ ШЫҒАДЫ?</em></h1><p>Телефоныңды дайында · QR-кодты сканерле · Айқайла!</p></section>
+  <section class="setup-grid">
+    <div class="panel qr-panel">
+      <div class="panel-title">📱 ОЙЫНҒА ҚОСЫЛУ</div>
+      <div class="qr-frame"><div id="qr" class="qr-placeholder">QR дайындалуда...</div></div>
+      <div class="room-label">БӨЛМЕ КОДЫ</div><div id="roomCode" class="room-code">------</div>
+      <div class="small-note">Камерамен сканерлеңіз немесе<br>кодты сайтта енгізіңіз.</div>
+      <div id="joinUrl" class="join-url"></div>
+    </div>
+    <div class="panel control-panel">
+      <div class="panel-title">🏆 ЖАРЫС АЛАҢЫ</div>
+      <div class="timer" id="timer">01:00</div>
+      <div class="timer-caption" id="status">Қонақтардың қосылуын күтіп тұрмыз</div>
+      <div class="count-line"><span>ҚАТЫСУШЫЛАР</span><b id="count">0</b></div>
+      <button id="startBtn" class="start-btn" disabled>🔥 ОЙЫНДЫ БАСТАУ</button>
+      <div id="hostMessage" class="host-message">Кемінде бір қонақ қосылғанда бастауға болады.</div>
+    </div>
+  </section>
+  <section id="raceArena" class="race-arena panel hidden">
+    <div class="race-heading"><div class="panel-title">🏁 АЙҚАЙ БАТЛ GRAND PRIX</div><div class="race-subtitle">Қатты айқайла — машинаң алға озады!</div></div>
+    <div id="raceLanes" class="race-lanes"></div>
+    <div class="race-foot"><span>СТАРТ 🟢</span><span>МӘРЕ 🏁</span></div>
+  </section>
+  <section class="board panel">
+    <div class="board-head"><div><div class="panel-title">⚡ ДАУЫС КӨРСЕТКІШІ</div><div class="muted">Барлық ойыншының нәтижесі тікелей жаңарып тұрады</div></div><div class="legend"><span></span> ДАУЫС ДЕҢГЕЙІ</div></div>
+    <div id="players" class="players-empty">Қонақтар QR-кодты сканерлеп қосылғанда, осында көрінеді 👀</div>
+  </section>
+  <footer>АЙҚАЙ БАТЛ <span>•</span> Тойдың көңіл-күйін көтер! 💜</footer>
+</main>
+<div id="winnerModal" class="modal hidden">
+  <div class="modal-card">
+    <div class="confetti">🎉 🥳 🎊</div>
+    <div class="eyebrow">ҮЗДІК 3 ЖЕҢІМПАЗ</div>
+    <div class="winner-cup">🏆</div>
+    <h2 id="winnerName">ЖЕҢІМПАЗ</h2>
+    <div id="winnerScore" class="winner-score"></div>
+    <p>Қошемет көрсетейік! 👏</p>
+    <button type="button" onclick="window.startNewGameSession()" class="start-btn">ЖАҢА ОЙЫН</button>
+  </div>
+</div>
+<script src="/socket.io/socket.io.js"></script><script src="/host.js"></script>
+</body></html>

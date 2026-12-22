@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="kk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#170b2c"><title>АЙҚАЙ БАТЛ — қосылу</title><link rel="stylesheet" href="/style.css"></head>
+<body class="join-body"><div class="glow g1"></div><div class="glow g2"></div>
+<main class="join-wrap">
+  <div class="brand center">🎤 АЙҚАЙ <span>БАТЛ</span></div>
+  <section id="joinCard" class="panel join-card">
+    <div class="eyebrow">ТОЙДЫҢ ЕҢ ҚЫЗУ ЖАРЫСЫ</div><h1>ДАУЫСЫҢДЫ<br><em>КӨРСЕТ!</em></h1>
+    <p class="muted">Атыңды енгізіп, жарысқа қосыл.</p>
+    <input id="name" maxlength="22" placeholder="Мысалы: Айдос" autocomplete="name">
+    <button id="joinBtn" class="start-btn">🚀 ОЙЫНҒА ҚОСЫЛУ</button><div id="error" class="error"></div>
+    <div class="small-note">Бөлме: <b id="roomDisplay">------</b></div>
+  </section>
+  <section id="gameCard" class="panel join-card hidden">
+    <div class="joined-badge">✓ ОЙЫНҒА ҚОСЫЛДЫҢ!</div><h2 id="helloName">СӘЛЕМ!</h2>
+    <p id="playerStatus" class="muted">Жүргізуші ойынды бастағанша күте тұр.</p>
+    <div id="micArea" class="mic-area"><div class="mic-icon">🎙️</div><div class="meter-track"><div id="myMeter" class="meter-fill"></div></div><div id="myLevel" class="my-level">0%</div></div>
+    <button id="micBtn" class="start-btn">🎤 МИКРОФОНДЫ ҚОСУ</button>
+    <div class="small-note">Ойын кезінде бар дауысыңмен айқайла! Дыбыс жазылмайды.</div>
+  </section>
+  <div class="join-footer">АЙҚАЙ БАТЛ • Сәттілік! 💜</div>
+</main>
+<script src="/socket.io/socket.io.js"></script><script src="/join.js"></script></body></html>
