@@ -5,6 +5,24 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>АЙҚАЙ БАТЛ — Жарыс экраны</title>
   <link rel="stylesheet" href="/style.css">
+  <style>
+    /* Барлық ойыншы бір экранда сыюы және FLIP сырғуы үшін */
+    #raceLanes {
+      position: relative;
+      overflow-y: auto;
+      max-height: calc(100vh - 130px);
+    }
+    .race-lane {
+      transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms ease;
+      will-change: transform;
+    }
+    .race-lane.rank-1 {
+      box-shadow: 0 0 0 2px rgba(255, 214, 107, 0.85), 0 8px 24px rgba(255, 214, 107, 0.22);
+    }
+    .race-car {
+      transition: left 140ms linear;
+    }
+  </style>
 </head>
 <body class="race-screen-body">
   <main class="race-screen-wrap">
@@ -33,8 +51,12 @@
     const $ = id => document.getElementById(id);
     const carEmojis = ["🏎️", "🚙", "🚕", "🚗", "🚓", "🚘"];
     const laneOrder = new Map();
-    const TOP_LANES = 10, ROTATING_LANES = 10, MAX_LANES = TOP_LANES + ROTATING_LANES;
-    let players = [], pageOffset = 0, renderTimer = null, timerInterval = null, endsAt = 0;
+    const medals = ["🥇", "🥈", "🥉"];
+
+    let players = [];
+    let renderTimer = null;
+    let timerInterval = null;
+    let endsAt = 0;
 
     const params = new URLSearchParams(location.search);
     const roomCode = (params.get("room") || "").trim();
@@ -45,7 +67,9 @@
     }
 
     function escapeHtml(s) {
-      return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+      return String(s).replace(/[&<>"']/g, c => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[c]));
     }
 
     function formatTimer(sec) {
@@ -74,33 +98,48 @@
       return laneOrder.get(key);
     }
 
-    function visiblePlayers(list) {
-      if (list.length <= MAX_LANES) return list;
-      const top = list.slice(0, TOP_LANES);
-      const topKeys = new Set(top.map(getLaneKey));
-      const rest = list.filter(p => !topKeys.has(getLaneKey(p)));
-      if (!rest.length) return top;
-      const out = [...top];
-      const start = pageOffset % rest.length;
-      for (let i = 0; i < ROTATING_LANES && i < rest.length; i++) {
-        out.push(rest[(start + i) % rest.length]);
-      }
-      return out;
+    // Дауысы ең қатты шыққан ойыншы 1-орынға (ең жоғарыға) шығады
+    function sortByVoiceRating(list) {
+      return [...list].sort((a, b) => {
+        const levelDiff = (Number(b.level) || 0) - (Number(a.level) || 0);
+        if (levelDiff !== 0) return levelDiff;
+
+        const progDiff = (Number(b.progress) || 0) - (Number(a.progress) || 0);
+        if (progDiff !== 0) return progDiff;
+
+        const scoreDiff = (Number(b.score) || 0) - (Number(a.score) || 0);
+        if (scoreDiff !== 0) return scoreDiff;
+
+        return String(a.name || "").localeCompare(String(b.name || ""), "kk");
+      });
     }
 
     function render() {
-      const list = visiblePlayers(players);
+      const ranked = sortByVoiceRating(players);
       const box = $("raceLanes");
       if (!box) return;
-      const keep = new Set(list.map(getLaneKey));
-      [...box.children].forEach(el => { if (!keep.has(el.dataset.playerKey)) el.remove(); });
 
-      list.forEach((p, idx) => {
+      // 1. FLIP: өзгеріс алдындағы координаттарды есте сақтау
+      const prevRects = new Map();
+      [...box.children].forEach(el => {
+        prevRects.set(el.dataset.playerKey, el.getBoundingClientRect().top);
+      });
+
+      // Жоқ ойыншыларды өшіру
+      const keep = new Set(ranked.map(getLaneKey));
+      [...box.children].forEach(el => {
+        if (!keep.has(el.dataset.playerKey)) el.remove();
+      });
+
+      // 2. Рейтинг ретімен DOM-ға орналастыру
+      const compact = ranked.length > 18;
+      ranked.forEach((p, idx) => {
         const key = getLaneKey(p);
-        const rankNum = players.findIndex(item => getLaneKey(item) === key) + 1;
+        const rankNum = idx + 1;
+        const level = Math.max(0, Math.min(100, Number(p.level) || 0));
         const progress = Math.max(0, Math.min(100, Number(p.progress) || 0));
         const laneIdx = getLaneIndex(key);
-        const isTop = idx < TOP_LANES;
+
         let el = box.querySelector(`[data-player-key="${CSS.escape(key)}"]`);
         if (!el) {
           el = document.createElement("div");
@@ -113,29 +152,60 @@
               <div class="race-car js-car">${carEmojis[laneIdx % carEmojis.length]}</div>
             </div>
             <div class="lane-progress"><span class="js-speed"></span><b class="js-pct"></b></div>`;
-          box.appendChild(el);
         }
-        el.className = isTop ? "race-lane top-lane" : "race-lane rot-lane";
-        el.querySelector(".js-name").textContent = `#${rankNum > 0 ? rankNum : idx + 1} ${p.name}`;
-        el.querySelector(".js-voice").textContent = `${p.level}% ДАУЫС`;
-        el.querySelector(".js-speed").textContent = `ЖЫЛДАМДЫҚ: ${p.level}%`;
+
+        // Тәртіпті сақтау үшін қажет болса жылжыту
+        if (box.children[idx] !== el) {
+          box.insertBefore(el, box.children[idx] || null);
+        }
+
+        el.className = `race-lane ${rankNum === 1 ? "top-lane rank-1" : rankNum <= 10 ? "top-lane" : "rot-lane"}`;
+        el.style.padding = compact ? "4px 8px" : "";
+        el.style.minHeight = compact ? "34px" : "";
+
+        const badge = medals[idx] ? `${medals[idx]} ` : "";
+        el.querySelector(".js-name").textContent = `${badge}#${rankNum} ${p.name}`;
+        el.querySelector(".js-voice").textContent = `${Math.round(level)}% ДАУЫС`;
+        el.querySelector(".js-speed").textContent = `РЕЙТИНГ #${rankNum}`;
         el.querySelector(".js-pct").textContent = `${Math.round(progress)}%`;
         el.querySelector(".js-car").style.left = `calc(${progress}% * 0.86)`;
+      });
+
+      // 3. FLIP: жаңа орынға сырғып өту анимациясы
+      requestAnimationFrame(() => {
+        [...box.children].forEach(el => {
+          const key = el.dataset.playerKey;
+          const oldTop = prevRects.get(key);
+          if (oldTop === undefined) return;
+          const newTop = el.getBoundingClientRect().top;
+          const deltaY = oldTop - newTop;
+          if (Math.abs(deltaY) < 1) return;
+
+          el.style.transition = "none";
+          el.style.transform = `translateY(${deltaY}px)`;
+          el.getBoundingClientRect(); // reflow
+          el.style.transition = "";
+          el.style.transform = "";
+        });
       });
     }
 
     function renderPodium(results = [], winner = null) {
-      const list = Array.isArray(results) && results.length ? results.slice(0, 3) : (winner ? [winner] : []);
-      const medals = ["🥇", "🥈", "🥉"];
+      const sourceList = Array.isArray(results) && results.length
+        ? results
+        : (players.length ? sortByVoiceRating(players) : (winner ? [winner] : []));
+      const list = sourceList.slice(0, 3);
       const labels = ["1-ОРЫН", "2-ОРЫН", "3-ОРЫН"];
+
       if (!list.length) {
         $("winnerName").textContent = "ҚАТЫСУШЫ ЖОҚ";
         $("winnerScore").textContent = "";
         $("podiumList").innerHTML = "";
         return;
       }
+
       $("winnerName").textContent = list[0].name;
-      $("winnerScore").textContent = `🥇 Мәре: ${Math.round(list[0].progress || 0)}% • Орташа: ${list[0].score || 0}%`;
+      $("winnerScore").textContent = `🥇 Мәре: ${Math.round(list[0].progress || 0)}% • Дауыс: ${Math.round(list[0].level || 0)}%`;
       $("podiumList").innerHTML = list.map((p, i) => `
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-radius:14px;background:${i === 0 ? "rgba(255,214,107,.16)" : "rgba(255,255,255,.07)"};border:1px solid ${i === 0 ? "rgba(255,214,107,.65)" : "rgba(255,255,255,.16)"}">
           <div style="display:flex;align-items:center;gap:10px;min-width:0;">
@@ -145,21 +215,21 @@
               <div style="font-size:16px;font-weight:900;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(p.name)}</div>
             </div>
           </div>
-          <div style="font-size:12px;font-weight:800;color:#50e5df;white-space:nowrap;">${Math.round(p.progress || 0)}% · ${p.score || 0}%</div>
+          <div style="font-size:12px;font-weight:800;color:#50e5df;white-space:nowrap;">${Math.round(p.level || 0)}% дауыс · ${Math.round(p.progress || 0)}%</div>
         </div>
       `).join("");
     }
 
     function scheduleRender() {
       if (renderTimer) return;
-      renderTimer = setTimeout(() => { renderTimer = null; render(); }, 120);
+      renderTimer = setTimeout(() => { renderTimer = null; render(); }, 100);
     }
 
-    setInterval(() => {
-      if (players.length > MAX_LANES) { pageOffset += ROTATING_LANES; scheduleRender(); }
-    }, 2800);
+    socket.on("players", list => {
+      players = Array.isArray(list) ? list : [];
+      scheduleRender();
+    });
 
-    socket.on("players", list => { players = Array.isArray(list) ? list : []; scheduleRender(); });
     socket.on("gameStarted", data => {
       if (Array.isArray(data?.players)) players = data.players;
       $("winnerModal").classList.add("hidden");
@@ -167,6 +237,7 @@
       startClock(target);
       scheduleRender();
     });
+
     socket.on("gameEnded", ({ winner, results } = {}) => {
       clearInterval(timerInterval);
       $("raceTimer").textContent = "00:00";
