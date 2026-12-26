@@ -4,7 +4,7 @@ const $ = id => document.getElementById(id);
 const HOST_ROOM_KEY = "aiqai_host_room_code";
 const GAME_DURATION_SEC = 60;
 
-let roomCode = null, started = false, tick = null, seconds = GAME_DURATION_SEC, pageOffset = 0;
+let roomCode = null, started = false, tick = null, seconds = GAME_DURATION_SEC;
 let gameEndsAt = 0;
 let latestPlayers = [];
 let uiTimer = null, raceUiTimer = null;
@@ -14,10 +14,8 @@ let hasRequestedInitialRoom = false;
 let countdownTimer = null;
 let isCountingDown = false;
 
-const TOP_LANES = 10;
-const ROTATING_LANES = 10;
-const MAX_LANES = TOP_LANES + ROTATING_LANES;
 const carEmojis = ["🏎️", "🚙", "🚕", "🚗", "🚓", "🚘"];
+const medals = ["🥇", "🥈", "🥉"];
 const laneOrder = new Map();
 
 function setRaceMode(active) {
@@ -207,61 +205,7 @@ if (modalReloadBtn) {
 socket.on("connect", () => {
   const savedCode = (localStorage.getItem(HOST_ROOM_KEY) || "").trim().toUpperCase();
   if (savedCode) {
-    if ($("hostMessage")) $("hostMessage").textContent = `${savedCode} бөлмесі қалпына келтірілуде...`;
-    socket.emit("rejoinHost", { roomCode: savedCode });
-  } else if (!hasRequestedInitialRoom) {
-    hasRequestedInitialRoom = true;
-    socket.emit("createRoom");
-  }
-  syncLiveBar();
-});
-
-socket.on("roomCreated", async ({ roomCode: code }) => {
-  hasRequestedInitialRoom = true;
-  await applyRoomCode(code);
-  syncLiveBar();
-});
-
-socket.on("roomNotFound", () => {
-  localStorage.removeItem(HOST_ROOM_KEY);
-  lastQrCode = null;
-  socket.emit("createRoom");
-});
-
-socket.on("hostRestored", async (payload = {}) => {
-  const code = payload.roomCode || localStorage.getItem(HOST_ROOM_KEY);
-  await applyRoomCode(code);
-
-  latestPlayers = Array.isArray(payload.players) ? payload.players : [];
-  if ($("count")) $("count").textContent = latestPlayers.length;
-
-  started = Boolean(payload.started || payload.state === "playing" || payload.state === "running");
-  if (started) {
-    setRaceMode(true);
-    $("raceArena")?.classList.remove("hidden");
-    if ($("startBtn")) {
-      $("startBtn").disabled = true;
-      $("startBtn").textContent = "🔥 ЖАРЫС ЖҮРІП ЖАТЫР";
-    }
-    if ($("status")) $("status").textContent = "АЙҚАЙЛАҢДАР! 🔥";
-    const leftSec = typeof payload.remainingSeconds === "number" ? payload.remainingSeconds : GAME_DURATION_SEC;
-    startHostTimer(leftSec, payload.endsAt || null);
-    renderRace(latestPlayers);
-  } else {
-    setRaceMode(false);
-    stopTimerLoop();
-    gameEndsAt = 0;
-    const leftSec = typeof payload.remainingSeconds === "number" ? payload.remainingSeconds : GAME_DURATION_SEC;
-    setTimerDisplay(leftSec);
-    if ($("startBtn")) {
-      $("startBtn").disabled = latestPlayers.length === 0;
-      $("startBtn").textContent = "🔥 ОЙЫНДЫ БАСТАУ";
-    }
-    if ($("status")) $("status").textContent = "Бөлме қалпына келтірілді";
-  }
-
-  if ($("hostMessage")) {
-    $("hostMessage").textContent = `${roomCode} бөлмесі сақталды.`;
+    if ($("hostMessage")) $("hostMessage").textContent = `${savedCode} бөлмесі қалпына келтірілуде...`; socket.emit("rejoinHost", { roomCode: savedCode }); } else if (!hasRequestedInitialRoom) { hasRequestedInitialRoom = true; socket.emit("createRoom"); } syncLiveBar(); });  socket.on("roomCreated", async ({ roomCode: code }) => { hasRequestedInitialRoom = true; await applyRoomCode(code); syncLiveBar(); });  socket.on("roomNotFound", () => { localStorage.removeItem(HOST_ROOM_KEY); lastQrCode = null; socket.emit("createRoom"); });  socket.on("hostRestored", async (payload = {}) => { const code = payload.roomCode \vert{}\vert{} localStorage.getItem(HOST_ROOM_KEY); await applyRoomCode(code);  latestPlayers = Array.isArray(payload.players) ? payload.players : []; if ($("count")) $("count").textContent = latestPlayers.length;  started = Boolean(payload.started \vert{}\vert{} payload.state === "playing" \vert{}\vert{} payload.state === "running"); if (started) { setRaceMode(true); $("raceArena")?.classList.remove("hidden"); if ($("startBtn")) { $("startBtn").disabled = true; $("startBtn").textContent = "🔥 ЖАРЫС ЖҮРІП ЖАТЫР"; } if ($("status")) $("status").textContent = "АЙҚАЙЛАҢДАР! 🔥"; const leftSec = typeof payload.remainingSeconds === "number" ? payload.remainingSeconds : GAME_DURATION_SEC; startHostTimer(leftSec, payload.endsAt \vert{}\vert{} null); renderRace(latestPlayers); } else { setRaceMode(false); stopTimerLoop(); gameEndsAt = 0; const leftSec = typeof payload.remainingSeconds === "number" ? payload.remainingSeconds : GAME_DURATION_SEC; setTimerDisplay(leftSec); if ($("startBtn")) { $("startBtn").disabled = latestPlayers.length === 0; $("startBtn").textContent = "🔥 ОЙЫНДЫ БАСТАУ"; } if ($("status")) $("status").textContent = "Бөлме қалпына келтірілді"; }  if ($("hostMessage")) { $("hostMessage").textContent = `${roomCode} бөлмесі сақталды.`;
   }
 
   scheduleListRender();
@@ -277,27 +221,21 @@ function getLaneIndex(key) {
   return laneOrder.get(key);
 }
 
-function getVisiblePlayers(players) {
-  if (players.length <= MAX_LANES) return players;
-  const top = players.slice(0, TOP_LANES);
-  const topKeys = new Set(top.map(getLaneKey));
-  const rest = players.filter(p => !topKeys.has(getLaneKey(p)));
-  if (!rest.length) return top;
+// 1-орын: алда келе жатқан (progress), тең болса дауысы қатты шыққан (level)
+function sortByRaceRating(list) {
+  return [...list].sort((a, b) => {
+    const progDiff = (Number(b.progress) || 0) - (Number(a.progress) || 0);
+    if (progDiff !== 0) return progDiff;
 
-  const start = pageOffset % rest.length;
-  const rotating = [];
-  for (let i = 0; i < ROTATING_LANES && i < rest.length; i++) {
-    rotating.push(rest[(start + i) % rest.length]);
-  }
-  return [...top, ...rotating];
+    const levelDiff = (Number(b.level) || 0) - (Number(a.level) || 0);
+    if (levelDiff !== 0) return levelDiff;
+
+    const scoreDiff = (Number(b.score) || 0) - (Number(a.score) || 0);
+    if (scoreDiff !== 0) return scoreDiff;
+
+    return String(a.name || "").localeCompare(String(b.name || ""), "kk");
+  });
 }
-
-setInterval(() => {
-  if (started && latestPlayers.length > MAX_LANES) {
-    pageOffset += ROTATING_LANES;
-    scheduleRaceRender();
-  }
-}, 2800);
 
 function stopGameOnly() {
   cancelCountdown();
@@ -326,230 +264,10 @@ function renderPlayersList(players) {
     box.textContent = "Қонақтар QR-кодты сканерлеп қосылғанда, осында көрінеді 👀";
     return;
   }
+  const ranked = sortByRaceRating(players);
   box.className = "";
-  box.innerHTML = players.slice(0, 100).map((p, i) => `
+  box.innerHTML = ranked.slice(0, 100).map((p, i) => `
     <div class="player-row">
       <div class="rank">${i === 0 ? "👑" : i + 1}</div>
       <div class="p-name">${escapeHtml(p.name)}</div>
-      <div class="bar-bg"><div class="bar-fill" style="width:${p.level}%"></div></div>
-      <div class="score">${p.score}%</div>
-    </div>`).join("");
-}
-
-function scheduleListRender() {
-  if (uiTimer) return;
-  uiTimer = setTimeout(() => {
-    uiTimer = null;
-    renderPlayersList(latestPlayers);
-  }, 180);
-}
-
-function renderRace(players) {
-  const visible = getVisiblePlayers(players);
-  const container = $("raceLanes");
-  if (!container) return;
-  const keepKeys = new Set(visible.map(getLaneKey));
-
-  [...container.children].forEach(el => {
-    if (!keepKeys.has(el.dataset.playerKey)) el.remove();
-  });
-
-  visible.forEach((p, idx) => {
-    const key = getLaneKey(p);
-    const rankNum = players.findIndex(item => getLaneKey(item) === key) + 1;
-    const progress = Math.max(0, Math.min(100, Number(p.progress) || 0));
-    const laneIdx = getLaneIndex(key);
-    const isTop = idx < TOP_LANES;
-    let laneEl = container.querySelector(`[data-player-key="${CSS.escape(key)}"]`);
-
-    if (!laneEl) {
-      laneEl = document.createElement("div");
-      laneEl.dataset.playerKey = key;
-      laneEl.innerHTML = `
-        <div class="lane-name"><b class="js-name"></b><span class="js-voice"></span></div>
-        <div class="track">
-          <div class="track-curb"></div>
-          <div class="track-line"></div>
-          <div class="race-car js-car">${carEmojis[laneIdx % carEmojis.length]}</div>
-        </div>
-        <div class="lane-progress"><span class="js-speed"></span><b class="js-pct"></b></div>`;
-      container.appendChild(laneEl);
-    }
-
-    laneEl.className = isTop ? "race-lane top-lane" : "race-lane rot-lane";
-    laneEl.querySelector(".js-name").textContent = `#${rankNum > 0 ? rankNum : idx + 1} ${p.name}`;
-    laneEl.querySelector(".js-voice").textContent = `${p.level}% ДАУЫС`;
-    laneEl.querySelector(".js-speed").textContent = `ЖЫЛДАМДЫҚ: ${p.level}%`;
-    laneEl.querySelector(".js-pct").textContent = `${Math.round(progress)}%`;
-    laneEl.querySelector(".js-car").style.left = `calc(${progress}% * 0.86)`;
-  });
-}
-
-function scheduleRaceRender() {
-  if (raceUiTimer) return;
-  raceUiTimer = setTimeout(() => {
-    raceUiTimer = null;
-    if (started) renderRace(latestPlayers);
-  }, 120);
-}
-
-function escapeHtml(s) {
-  return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-}
-
-function renderPodium(results = [], fallbackWinner = null) {
-  const list = Array.isArray(results) && results.length
-    ? results.slice(0, 3)
-    : (fallbackWinner ? [fallbackWinner] : []);
-
-  const medals = ["🥇", "🥈", "🥉"];
-  const labels = ["1-ОРЫН", "2-ОРЫН", "3-ОРЫН"];
-
-  let podiumBox = $("podiumList");
-  const card = document.querySelector("#winnerModal .modal-card");
-  if (card && !podiumBox) {
-    podiumBox = document.createElement("div");
-    podiumBox.id = "podiumList";
-    podiumBox.style.cssText = "display:grid;gap:10px;margin:16px 0 10px;text-align:left;";
-    const scoreEl = $("winnerScore");
-    if (scoreEl) scoreEl.insertAdjacentElement("afterend", podiumBox);
-    else card.appendChild(podiumBox);
-  }
-
-  if (!list.length) {
-    if ($("winnerName")) $("winnerName").textContent = "ҚАТЫСУШЫ ЖОҚ";
-    if ($("winnerScore")) $("winnerScore").textContent = "";
-    if (podiumBox) podiumBox.innerHTML = "";
-    return;
-  }
-
-  const first = list[0];
-  if ($("winnerName")) $("winnerName").textContent = first.name;
-  if ($("winnerScore")) {
-    $("winnerScore").textContent = `🥇 Мәре: ${Math.round(first.progress || 0)}% • Орташа: ${first.score || 0}%`;
-  }
-
-  if (podiumBox) {
-    podiumBox.innerHTML = list.map((p, i) => `
-      <div style="
-        display:flex;align-items:center;justify-content:space-between;gap:12px;
-        padding:12px 14px;border-radius:14px;
-        background:${i === 0 ? "rgba(255,214,107,.16)" : "rgba(255,255,255,.07)"};
-        border:1px solid ${i === 0 ? "rgba(255,214,107,.65)" : "rgba(255,255,255,.16)"};
-      ">
-        <div style="display:flex;align-items:center;gap:10px;min-width:0;">
-          <span style="font-size:24px;line-height:1;">${medals[i] || "🏅"}</span>
-          <div style="min-width:0;">
-            <div style="font-size:11px;font-weight:900;letter-spacing:1px;color:#ffd66b;">${labels[i] || `${i + 1}-ОРЫН`}</div>
-            <div style="font-size:16px;font-weight:900;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(p.name)}</div>
-          </div>
-        </div>
-        <div style="text-align:right;font-size:12px;font-weight:800;color:#50e5df;white-space:nowrap;">
-          ${Math.round(p.progress || 0)}% · ${p.score || 0}%
-        </div>
-      </div>
-    `).join("");
-  }
-}
-
-socket.on("players", players => {
-  latestPlayers = Array.isArray(players) ? players : [];
-  if ($("count")) $("count").textContent = latestPlayers.length;
-  if ($("startBtn")) $("startBtn").disabled = started || isCountingDown || latestPlayers.length === 0;
-  if (!started && latestPlayers.length && $("hostMessage")) {
-    $("hostMessage").textContent = "Қатысушылар дайын. Ойынды бастауға болады!";
-  }
-  scheduleListRender();
-  scheduleRaceRender();
-  syncLiveBar();
-});
-
-$("startBtn")?.addEventListener("click", () => {
-  if (started || isCountingDown) return;
-
-  $("winnerModal")?.classList.add("hidden");
-  $("raceArena")?.classList.remove("hidden");
-  if ($("raceLanes")) $("raceLanes").innerHTML = "";
-
-  let left = 5;
-  isCountingDown = true;
-  if ($("startBtn")) {
-    $("startBtn").disabled = true;
-    $("startBtn").textContent = `⏳ БАСТАЛУҒА ${left}...`;
-  }
-  showCountdownOverlay(left);
-  syncLiveBar();
-
-  clearInterval(countdownTimer);
-  countdownTimer = setInterval(() => {
-    left -= 1;
-    if (left > 0) {
-      if ($("startBtn")) $("startBtn").textContent = `⏳ БАСТАЛУҒА ${left}...`;
-      showCountdownOverlay(left);
-      syncLiveBar();
-    } else {
-      clearInterval(countdownTimer);
-      countdownTimer = null;
-      isCountingDown = false;
-      hideCountdownOverlay();
-      socket.emit("startGame");
-      syncLiveBar();
-    }
-  }, 1000);
-});
-
-socket.on("hostError", msg => {
-  cancelCountdown();
-  if ($("hostMessage")) $("hostMessage").textContent = msg;
-  syncLiveBar();
-});
-
-socket.on("gameStarted", (payload = {}) => {
-  cancelCountdown();
-  started = true;
-  setRaceMode(true);
-  pageOffset = 0;
-  $("winnerModal")?.classList.add("hidden");
-  $("raceArena")?.classList.remove("hidden");
-  if ($("raceLanes")) $("raceLanes").innerHTML = "";
-  renderRace(latestPlayers);
-  if ($("startBtn")) {
-    $("startBtn").disabled = true;
-    $("startBtn").textContent = "🔥 ЖАРЫС ЖҮРІП ЖАТЫР";
-  }
-  if ($("status")) $("status").textContent = "АЙҚАЙЛАҢДАР! 🔥";
-  const dur = Number(payload.duration) || GAME_DURATION_SEC;
-  const endsAt = payload.endsAt
-    ? Number(payload.endsAt)
-    : (payload.startedAt ? Number(payload.startedAt) + dur * 1000 : null);
-  startHostTimer(dur, endsAt);
-  syncLiveBar();
-});
-
-socket.on("gameEnded", ({ winner, results } = {}) => {
-  cancelCountdown();
-  stopTimerLoop();
-  gameEndsAt = 0;
-  started = false;
-  setRaceMode(false);
-  setTimerDisplay(0);
-  if ($("status")) $("status").textContent = "ЖАРЫС АЯҚТАЛДЫ!";
-  if ($("startBtn")) {
-    $("startBtn").disabled = latestPlayers.length === 0;
-    $("startBtn").textContent = "🔥 ОЙЫНДЫ БАСТАУ";
-  }
-  renderPodium(results, winner);
-  $("winnerModal")?.classList.remove("hidden");
-  syncLiveBar();
-});
-
-socket.on("roomClosed", () => {
-  cancelCountdown();
-  stopTimerLoop();
-  setRaceMode(false);
-  localStorage.removeItem(HOST_ROOM_KEY);
-  alert("Жүргізуші бөлмені жапты.");
-});
-
-ensureLiveBar();
-syncLiveBar();
+      <div class="bar-bg"><div
